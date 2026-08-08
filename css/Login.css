@@ -30,3 +30,43 @@
 .login-container button:hover {
     background-color: #b71c1c;
 }
+
+.registro-link {
+    margin-top: 1rem;
+    text-align: center;
+    color: #fff;
+    font-size: 0.9rem;
+}
+
+.registro-link a {
+    color: #e53935;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.registro-link a:hover {
+    text-decoration: underline;
+}
+
+.registro-login {
+    margin-top: 1rem;
+    text-align: center;
+    color: #fff;
+    font-size: 0.9rem;
+}
+
+.registro-login a {
+    color: #e53935;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.registro-login a:hover {
+    text-decoration: underline;
+}
+
+#mensajeRegistro {
+    color: #ff6b6b;
+    font-size: 0.9rem;
+    margin-top: 0.5rem;
+}

@@ -9,11 +9,6 @@
   
   <!-- EmailJS -->
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
-  <!--<script>
-    (function() {
-      emailjs.init("nFJQXJun_0mdXBQ6U"); // Tu Public Key
-    })();
-  </script> -->
 
   <!-- reCAPTCHA v2 checkbox -->
   <script src="https://www.google.com/recaptcha/api.js" async defer></script>
@@ -26,9 +21,6 @@
     <form id="LoginForm">
       <input type="text" id="usuario" name="usuario" placeholder="Correo electrónico" required>
       <input type="password" id="password" name="password" placeholder="Contraseña" required>
-
-      <!-- reCAPTCHA checkbox -->
-      <!-- 2) Widget reCAPTCHA -->
       <div
         class="g-recaptcha"
         data-sitekey="6Le6y5crAAAAAN-dhbDOxqJ8e-hhESbty8B1oFNU">
@@ -37,10 +29,11 @@
 
       <p id="mensajeError"></p>
       <button type="submit">Iniciar sesión</button>
+      <p class="registro-link">
+        ¿No tienes una cuenta?
+        <a href="registro.html">Regístrate ahora</a>
+      </p>
     </form>
-  </div>
-
-  <!-- Script de login -->
-  
+  </div>  
 </body>
 </html>

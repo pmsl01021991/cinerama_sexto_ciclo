@@ -97,16 +97,18 @@ class LoginForm {
       return;
     }
 
-    if (data.usuario?.rol !== "ADMIN") {
-      localStorage.setItem("showRestrictedModal", "true");
+    localStorage.setItem("adminLogeado", data.usuario?.rol === "ADMIN" ? "true" : "false");
 
-      try {
-        grecaptcha.reset();
-      } catch (_) {}
+    localStorage.setItem(
+      "usuarioSesion",
+      JSON.stringify(data.usuario)
+    );
 
-      window.location.href = "index.html";
-      return;
-    }
+    try {
+      grecaptcha.reset();
+    } catch (_) {}
+
+    window.location.href = "index.html";
 
     localStorage.setItem("adminLogeado", "true");
 
@@ -163,41 +165,55 @@ if (document.getElementById("cerrarSesionBtn")) {
   new AdminPanel();
 }
 
-// Mostrar modal de acceso restringido en index.html
+class RestrictedModal {
+    constructor() {
+        this.init();
+    }
+
+    init() {
+        if (localStorage.getItem("showRestrictedModal") !== "true") {
+            return;
+        }
+
+        localStorage.removeItem("showRestrictedModal");
+
+        const modal = document.createElement("div");
+        modal.id = "restrictedModal";
+        modal.style.position = "fixed";
+        modal.style.top = "0";
+        modal.style.left = "0";
+        modal.style.width = "100%";
+        modal.style.height = "100%";
+        modal.style.background = "rgba(0,0,0,0.5)";
+        modal.style.display = "flex";
+        modal.style.alignItems = "center";
+        modal.style.justifyContent = "center";
+        modal.style.zIndex = "9999";
+
+        const content = document.createElement("div");
+        content.style.background = "#fff";
+        content.style.padding = "2rem";
+        content.style.borderRadius = "8px";
+        content.style.textAlign = "center";
+        content.innerHTML = `
+            <h2>⚠️ Cuidado</h2>
+            <p>Acceso restringido. Solo administradores pueden entrar.</p>
+            <button id="closeModalBtn" style="margin-top:1rem;padding:0.5rem 1rem;">
+                Cerrar
+            </button>
+        `;
+
+        modal.appendChild(content);
+        document.body.appendChild(modal);
+
+        document
+            .getElementById("closeModalBtn")
+            .addEventListener("click", () => {
+                modal.remove();
+            });
+    }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  if (localStorage.getItem("showRestrictedModal") === "true") {
-    localStorage.removeItem("showRestrictedModal");
-
-    // Crear modal simple
-    const modal = document.createElement("div");
-    modal.id = "restrictedModal";
-    modal.style.position = "fixed";
-    modal.style.top = "0";
-    modal.style.left = "0";
-    modal.style.width = "100%";
-    modal.style.height = "100%";
-    modal.style.background = "rgba(0,0,0,0.5)";
-    modal.style.display = "flex";
-    modal.style.alignItems = "center";
-    modal.style.justifyContent = "center";
-    modal.style.zIndex = "9999";
-
-    const content = document.createElement("div");
-    content.style.background = "#fff";
-    content.style.padding = "2rem";
-    content.style.borderRadius = "8px";
-    content.style.textAlign = "center";
-    content.innerHTML = `
-      <h2>⚠️ Cuidado</h2>
-      <p>Acceso restringido. Solo administradores pueden entrar.</p>
-      <button id="closeModalBtn" style="margin-top:1rem;padding:0.5rem 1rem;">Cerrar</button>
-    `;
-
-    modal.appendChild(content);
-    document.body.appendChild(modal);
-
-    document.getElementById("closeModalBtn").addEventListener("click", () => {
-      modal.remove();
-    });
-  }
+    new RestrictedModal();
 });

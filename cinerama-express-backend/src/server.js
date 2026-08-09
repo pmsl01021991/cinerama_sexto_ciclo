@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 import contactoRouter from "./routes/contacto.js";
 import adminRouter from "./routes/admin.js";
 import usuariosRouter from "./routes/usuarios.js";
-import { testConnection } from "./db.js";
+import { testConnection, dbSource } from "./db.js";
 
 dotenv.config();
 
@@ -122,13 +122,13 @@ app.listen(PORT, "0.0.0.0", async () => {
   console.log(`Acceso local: http://localhost:${PORT}`);
 
   try {
-    const conectado = await testConnection();
+        const conectado = await testConnection();
 
-    if (conectado) {
-      console.log("✅ MySQL Aiven conectado correctamente");
+        if (conectado) {
+            console.log(`✅ MySQL ${dbSource} conectado correctamente`);
+        }
+    } catch (error) {
+        console.error(`❌ Error conectando a MySQL ${dbSource}:`);
+        console.error(error.message);
     }
-  } catch (error) {
-    console.error("❌ Error conectando a MySQL Aiven:");
-    console.error(error.message);
-  }
 });

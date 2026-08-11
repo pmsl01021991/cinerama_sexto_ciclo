@@ -3,6 +3,71 @@ import { pool } from "../db.js";
 
 const router = express.Router();
 
+// 📌 OBTENER FUNCIONES DISPONIBLES PARA LA CARTELERA
+router.get("/funciones", async (req, res) => {
+    try {
+        const { cine } = req.query;
+
+        if (!cine) {
+            return res.status(400).json({
+                error: "Debe indicar el cine."
+            });
+        }
+
+        // 1. Obtener el ID real del cine
+        const [cines] = await pool.execute(
+            `
+            SELECT id, nombre
+            FROM cines
+            WHERE TRIM(UPPER(nombre)) = TRIM(UPPER(?))
+              AND activo = 1
+            LIMIT 1
+            `,
+            [cine]
+        );
+
+        if (cines.length === 0) {
+            console.log("❌ No se encontró el cine.");
+            return res.json([]);
+        }
+
+        const cineId = cines[0].id;
+
+        // 2. Obtener las funciones mediante cine_id
+        const [rows] = await pool.execute(
+            `
+            SELECT
+                f.id,
+                c.nombre AS cine,
+                p.codigo AS pelicula_codigo,
+                p.titulo AS pelicula_titulo,
+                f.tipo_cine,
+                f.sala,
+                f.fecha,
+                f.hora,
+                f.precio
+            FROM funciones f
+            INNER JOIN cines c
+                ON c.id = f.cine_id
+            INNER JOIN peliculas p
+                ON p.id = f.pelicula_id
+            WHERE f.cine_id = ?
+            ORDER BY f.fecha ASC, f.hora ASC
+            `,
+            [cineId]
+        );
+
+        res.json(rows);
+
+    } catch (error) {
+        console.error("❌ Error obteniendo funciones:", error);
+
+        res.status(500).json({
+            error: "Error obteniendo funciones."
+        });
+    }
+});
+
 /**
  * POST /api/reservas
  * Crea la reserva cuando el usuario elige el CINE
@@ -66,7 +131,6 @@ router.put("/:id", async (req, res) => {
     horario,
     asientos,
     cantidad_entradas,
-    monto_entradas,
     nombre_cliente,
     correo_cliente,
     metodo_pago,
@@ -77,57 +141,166 @@ router.put("/:id", async (req, res) => {
   /* ======================================================
      🔒 BLOQUEO REAL DE ASIENTOS (BACKEND)
      ====================================================== */
-  if (asientos !== undefined) {
-    const [[actual]] = await pool.execute(
-      `SELECT cine, pelicula_titulo, sala, horario
-       FROM reservas
-       WHERE id = ?`,
-      [id]
-    );
+    if (asientos !== undefined) {
+      if (!funcion_id) {
+          return res.status(400).json({
+              error: "La función seleccionada es obligatoria."
+          });
+      }
 
-    if (!actual) {
-      return res.status(404).json({ error: "Reserva no encontrada" });
-    }
-
-    const solicitados = String(asientos)
-      .split(",")
-      .map(a => a.trim())
-      .filter(Boolean);
-
-    if (solicitados.length > 0) {
-      const [rows] = await pool.execute(
-        `SELECT asientos
-         FROM reservas
-         WHERE cine = ?
-           AND pelicula_titulo = ?
-           AND sala = ?
-           AND horario = ?
-           AND estado IN ('RESERVADO', 'PAGADO')
-           AND id <> ?`,
-        [
-          actual.cine,
-          actual.pelicula_titulo,
-          actual.sala,
-          actual.horario,
-          id
-        ]
+      const [[actual]] = await pool.execute(
+          `SELECT id
+          FROM reservas
+          WHERE id = ?`,
+          [id]
       );
 
-      const ocupados = rows
-        .map(r => r.asientos)
-        .filter(Boolean)
-        .flatMap(a => a.split(",").map(x => x.trim()));
-
-      const conflicto = solicitados.filter(a => ocupados.includes(a));
-
-      if (conflicto.length > 0) {
-        return res.status(409).json({
-          error: "Asientos ya ocupados",
-          ocupados: conflicto
-        });
+      if (!actual) {
+          return res.status(404).json({
+              error: "Reserva no encontrada"
+          });
       }
-    }
+
+      const [[funcion]] = await pool.execute(
+          `SELECT id
+          FROM funciones
+          WHERE id = ?`,
+          [funcion_id]
+      );
+
+      if (!funcion) {
+          return res.status(400).json({
+              error: "La función seleccionada no existe."
+          });
+      }
+
+      const solicitados = String(asientos)
+          .split(",")
+          .map(a => a.trim())
+          .filter(Boolean);
+
+      if (solicitados.length > 0) {
+          const [rows] = await pool.execute(
+              `SELECT asientos
+              FROM reservas
+              WHERE funcion_id = ?
+                AND estado IN ('RESERVADO', 'PAGADO')
+                AND id <> ?`,
+              [funcion_id, id]
+          );
+
+          const ocupados = rows
+              .map(r => r.asientos)
+              .filter(Boolean)
+              .flatMap(a => a.split(",").map(x => x.trim()));
+
+          const conflicto = solicitados.filter(a => ocupados.includes(a));
+
+          if (conflicto.length > 0) {
+              return res.status(409).json({
+                  error: "Asientos ya ocupados",
+                  ocupados: conflicto
+              });
+          }
+      }
   }
+
+  /* ======================================================
+   PRECIO REAL DE LA FUNCIÓN DESDE MYSQL
+   ====================================================== */
+
+let montoEntradasReal = null;
+
+if (asientos !== undefined || cantidad_entradas !== undefined) {
+    const [[reservaActual]] = await pool.execute(
+        `SELECT
+            r.cine,
+            r.pelicula_titulo,
+            r.sala,
+            r.horario,
+            r.funcion_id
+         FROM reservas r
+         WHERE r.id = ?`,
+        [id]
+    );
+
+    if (!reservaActual) {
+        return res.status(404).json({
+            error: "Reserva no encontrada"
+        });
+    }
+
+    const cineReserva = reservaActual.cine;
+    const peliculaReserva = pelicula_titulo ?? reservaActual.pelicula_titulo;
+    const salaReserva = sala ?? reservaActual.sala;
+    const horarioReserva = horario ?? reservaActual.horario;
+
+    let funcion;
+
+    if (funcion_id) {
+        const [[funcionBD]] = await pool.execute(
+            `SELECT precio, tipo_cine, sala
+             FROM funciones
+             WHERE id = ?`,
+            [funcion_id]
+        );
+
+        funcion = funcionBD;
+    } else {
+      const [[funcionBD]] = await pool.execute(
+          `SELECT 
+              f.id,
+              f.precio,
+              f.tipo_cine,
+              f.sala,
+              f.fecha,
+              f.hora
+          FROM funciones f
+          INNER JOIN cines c ON c.id = f.cine_id
+          INNER JOIN peliculas p ON p.id = f.pelicula_id
+          WHERE UPPER(c.nombre) = UPPER(?)
+            AND UPPER(p.titulo) = UPPER(?)
+            AND f.sala = ?
+            AND UPPER(f.tipo_cine) = UPPER(?)
+            AND TIME_FORMAT(f.hora, '%h:%i %p') = ?
+            AND f.fecha >= CURDATE()
+          ORDER BY f.fecha ASC
+          LIMIT 1`,
+          [
+              cineReserva,
+              peliculaReserva,
+              salaReserva,
+              tipo_cine ?? reservaActual.tipo_cine,
+              horarioReserva
+          ]
+      );
+
+      funcion = funcionBD;
+  }
+
+    if (!funcion) {
+        return res.status(400).json({
+            error: "No se encontró la función seleccionada en MySQL"
+        });
+    }
+
+    const cantidadReal = Number(
+        cantidad_entradas ??
+        String(asientos)
+            .split(",")
+            .map(a => a.trim())
+            .filter(Boolean).length
+    );
+
+    if (!Number.isInteger(cantidadReal) || cantidadReal <= 0) {
+        return res.status(400).json({
+            error: "Cantidad de entradas inválida"
+        });
+    }
+
+    montoEntradasReal =
+        Number(funcion.precio) * cantidadReal;
+}
 
   /* ======================================================
      UPDATE DINÁMICO
@@ -142,8 +315,15 @@ router.put("/:id", async (req, res) => {
   if (sala !== undefined) { campos.push("sala = ?"); valores.push(sala); }
   if (horario !== undefined) { campos.push("horario = ?"); valores.push(horario); }
   if (asientos !== undefined) { campos.push("asientos = ?"); valores.push(asientos); }
-  if (cantidad_entradas !== undefined) { campos.push("cantidad_entradas = ?"); valores.push(cantidad_entradas); }
-  if (monto_entradas !== undefined) { campos.push("monto_entradas = ?"); valores.push(monto_entradas); }
+  if (cantidad_entradas !== undefined) {
+    campos.push("cantidad_entradas = ?");
+    valores.push(cantidad_entradas);
+}
+
+if (montoEntradasReal !== null) {
+    campos.push("monto_entradas = ?");
+    valores.push(montoEntradasReal);
+}
   if (nombre_cliente !== undefined) { campos.push("nombre_cliente = ?"); valores.push(nombre_cliente); }
   if (correo_cliente !== undefined) { campos.push("correo_cliente = ?"); valores.push(correo_cliente); }
   if (metodo_pago !== undefined) { campos.push("metodo_pago = ?"); valores.push(metodo_pago); }
@@ -529,6 +709,88 @@ router.put("/:id/pagar", async (req, res) => {
       conn.release();
     }
   }
+});
+
+// 📌 OBTENER DATOS Y PRECIO REAL DE UNA FUNCIÓN
+router.get("/funcion/:funcionId", async (req, res) => {
+    try {
+        const { funcionId } = req.params;
+
+        const [[funcion]] = await pool.execute(
+            `
+            SELECT
+                f.id,
+                f.fecha,
+                f.hora,
+                f.tipo_cine,
+                f.sala,
+                f.precio
+            FROM funciones f
+            WHERE f.id = ?
+            `,
+            [funcionId]
+        );
+
+        if (!funcion) {
+            return res.status(404).json({
+                error: "Función no encontrada."
+            });
+        }
+
+        res.json(funcion);
+
+    } catch (err) {
+        console.error("Error obteniendo función:", err);
+
+        res.status(500).json({
+            error: "Error obteniendo la función."
+        });
+    }
+});
+
+// 📌 ASIENTOS OCUPADOS DE UNA FUNCIÓN
+router.get("/ocupados/funcion/:funcionId", async (req, res) => {
+    try {
+        const { funcionId } = req.params;
+
+        const [rows] = await pool.execute(
+            `
+            SELECT asientos
+            FROM reservas
+            WHERE funcion_id = ?
+              AND estado IN ('RESERVADO', 'PAGADO')
+              AND asientos IS NOT NULL
+              AND asientos <> ''
+            `,
+            [funcionId]
+        );
+
+        const ocupados = [];
+
+        rows.forEach(row => {
+            if (!row.asientos) return;
+
+            row.asientos
+                .split(",")
+                .map(a => a.trim())
+                .filter(Boolean)
+                .forEach(asiento => {
+                    ocupados.push(asiento);
+                });
+        });
+
+        res.json({
+            funcion_id: Number(funcionId),
+            ocupados
+        });
+
+    } catch (err) {
+        console.error("Error obteniendo asientos ocupados:", err);
+
+        res.status(500).json({
+            error: "Error obteniendo asientos ocupados."
+        });
+    }
 });
 
 /**

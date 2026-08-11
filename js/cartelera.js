@@ -95,23 +95,111 @@ trailerButtons.forEach(button => {
     });
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll(".btn-funcion").forEach(btn => {
-    btn.addEventListener("click", () => {
+document.addEventListener("DOMContentLoaded", async () => {
 
-      const cinePrevio = JSON.parse(localStorage.getItem("dataCine")) || {};
+    try {
+        const dataCine = JSON.parse(localStorage.getItem("dataCine")) || {};
+        const cine = dataCine.cine;
 
-      localStorage.setItem("dataCine", JSON.stringify({
-        ...cinePrevio,              // mantiene el cine
-        titulo: btn.dataset.titulo,
-        sala: btn.dataset.sala,
-        horario: btn.dataset.horario,
-        tipoCine: btn.dataset.tipo
-      }));
+        if (!cine) {
+            alert("No se encontró el cine seleccionado.");
+            window.location.href = "index.html#cines";
+            return;
+        }
 
-      window.location.href = "asientos.html";
-    });
-  });
+        const resp = await fetch(
+            `${API_URL}/api/reservas/funciones?cine=${encodeURIComponent(cine)}`
+        );
+
+        if (!resp.ok) {
+            throw new Error("No se pudieron obtener las funciones.");
+        }
+
+        const funciones = await resp.json();
+
+        document.querySelectorAll(".pelicula").forEach(pelicula => {
+
+            const titulo = pelicula
+                .querySelector(".btn-info")
+                ?.href
+                ?.match(/pelicula=([^&]+)/)?.[1];
+
+            if (!titulo) return;
+
+            const horarios = pelicula.querySelector(".horarios");
+
+            if (!horarios) return;
+
+            horarios.innerHTML = "";
+
+            const funcionesPelicula = funciones.filter(
+                funcion =>
+                    funcion.pelicula_codigo === titulo
+            );
+
+            funcionesPelicula.forEach(funcion => {
+
+                const boton = document.createElement("button");
+
+                boton.className = "btn-funcion";
+
+                boton.dataset.funcionId = funcion.id;
+                boton.dataset.titulo = funcion.pelicula_titulo;
+                boton.dataset.sala = funcion.sala;
+                boton.dataset.horario = funcion.hora;
+                boton.dataset.tipo = funcion.tipo_cine;
+                boton.dataset.fecha = funcion.fecha;
+
+                boton.textContent = funcion.hora;
+
+                boton.addEventListener("click", () => {
+
+                    const cinePrevio =
+                        JSON.parse(localStorage.getItem("dataCine")) || {};
+
+                    localStorage.setItem(
+                        "dataCine",
+                        JSON.stringify({
+                            ...cinePrevio,
+                            titulo: funcion.pelicula_titulo,
+                            sala: funcion.sala,
+                            horario: funcion.hora,
+                            tipoCine: funcion.tipo_cine,
+                            funcionId: funcion.id,
+                            fechaFuncion: funcion.fecha
+                        })
+                    );
+
+                    localStorage.setItem(
+                        "funcionId",
+                        funcion.id
+                    );
+
+                    localStorage.setItem(
+                        "horarioSeleccionado",
+                        funcion.hora
+                    );
+
+                    localStorage.setItem(
+                        "tipoCine",
+                        funcion.tipo_cine
+                    );
+
+                    window.location.href = "asientos.html";
+                });
+
+                horarios.appendChild(boton);
+            });
+        });
+
+    } catch (error) {
+
+        console.error("Error cargando funciones:", error);
+
+        alert(
+            "No se pudieron cargar los horarios disponibles."
+        );
+    }
 });
 
 

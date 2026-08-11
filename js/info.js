@@ -116,78 +116,178 @@ class BtnHoraHandler {
     }
 
     async handleClick(event) {
-        const button = event.currentTarget;
+    const button = event.currentTarget;
 
-        // Hora y tipo de sala (2D / 3D)
-        const horarioSeleccionado = button.getAttribute('data-hora');
-        const tipoCine = button.getAttribute('data-cine');   // ← OJO: nombre coherente
+    const horarioSeleccionado = button.getAttribute("data-hora");
+    const tipoCine = button.getAttribute("data-cine");
 
-        // Código de la película que viene en la URL: ?pelicula=hurry
-        const parametro = new URLSearchParams(window.location.search);
-        const codigoPelicula = parametro.get('pelicula');    // ej: "hurry"
+    const parametro = new URLSearchParams(window.location.search);
+    const codigoPelicula = parametro.get("pelicula");
 
-        const data = this.peliculasInfo[codigoPelicula];
-        if (!data) {
-            alert("Película no encontrada");
-            return;
-        }
+    const data = this.peliculasInfo[codigoPelicula];
 
-        // id de la reserva creada en index (cuando eliges el cine)
-        const reservaId = localStorage.getItem("reservaId");
-        if (!reservaId) {
-            alert("Selecciona primero un cine.");
-            window.location.href = "index.html#cines";
-            return;
-        }
-
-        // Guardamos info para la pantalla de asientos
-        const dataAnterior = JSON.parse(localStorage.getItem("dataCine")) || {};
-
-        localStorage.setItem("dataCine", JSON.stringify({
-            ...data,
-            cine: dataAnterior.cine
-        }));
-        localStorage.setItem("horarioSeleccionado", horarioSeleccionado);
-        localStorage.setItem("tipoCine", tipoCine); // ← la misma key que lees en asientos.js
-
-        // Datos que van a la BD
-        const peliculaCodigo = codigoPelicula;   
-        const peliculaTitulo = data.titulo;      
-
-        try {
-            const resp = await fetch(
-                `${API_URL}/api/reservas/${reservaId}`,
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        pelicula_codigo: peliculaCodigo,
-                        pelicula_titulo: peliculaTitulo,
-                        tipo_cine: tipoCine,
-                        sala: data.sala,
-                        horario: horarioSeleccionado
-                    })
-                }
-            );
-
-            if (!resp.ok) {
-                const errorData = await resp.json().catch(() => ({}));
-                console.error("Error backend:", errorData);
-                throw new Error("Error al actualizar película");
-            }
-
-            console.log("Reserva actualizada con película y horario");
-
-            window.location.href = "./asientos.html";
-
-        } catch (err) {
-            console.error("Error actualizando reserva:", err);
-
-            alert("No se pudo actualizar la reserva.");
-        }
+    if (!data) {
+        alert("Película no encontrada.");
+        return;
     }
+
+    const reservaId = localStorage.getItem("reservaId");
+
+    if (!reservaId) {
+        alert("Selecciona primero un cine.");
+        window.location.href = "index.html#cines";
+        return;
+    }
+
+    const dataAnterior =
+        JSON.parse(localStorage.getItem("dataCine")) || {};
+
+    const cine = dataAnterior.cine;
+
+    if (!cine) {
+        alert("No se encontró el cine seleccionado.");
+        window.location.href = "index.html#cines";
+        return;
+    }
+
+    try {
+
+        const respFunciones = await fetch(
+            `${API_URL}/api/reservas/funciones?cine=${encodeURIComponent(cine)}`
+        );
+
+        if (!respFunciones.ok) {
+            throw new Error(
+                `No se pudieron obtener las funciones. HTTP ${respFunciones.status}`
+            );
+        }
+
+        const funciones = await respFunciones.json();
+
+        const convertirHora = hora => {
+            const partes = String(hora).split(":");
+
+            const horas = Number(partes[0]);
+            const minutos = partes[1];
+
+            const periodo = horas >= 12 ? "pm" : "am";
+            const hora12 = horas % 12 || 12;
+
+            return `${String(hora12).padStart(2, "0")}:${minutos} ${periodo}`;
+        };
+
+        const funcion = funciones.find(f => {
+
+            const peliculaBD =
+                String(f.pelicula_titulo || "").trim().toUpperCase();
+
+            const peliculaSeleccionada =
+                String(data.titulo || "").trim().toUpperCase();
+
+            const tipoBD =
+                String(f.tipo_cine || "").trim().toUpperCase();
+
+            const tipoSeleccionado =
+                String(tipoCine || "").trim().toUpperCase();
+
+            const horaBD =
+                convertirHora(f.hora).trim().toLowerCase();
+
+            const horaSeleccionada =
+                String(horarioSeleccionado || "").trim().toLowerCase();
+
+            return (
+                peliculaBD === peliculaSeleccionada &&
+                tipoBD === tipoSeleccionado &&
+                horaBD === horaSeleccionada
+            );
+        });
+
+        if (!funcion) {
+            console.error("❌ No se encontró coincidencia.");
+
+            alert("No se encontró la función seleccionada.");
+            return;
+        }
+
+        console.log("✅ FUNCIÓN ENCONTRADA:", funcion);
+
+        const fechaFuncion = funcion.fecha
+            ? String(funcion.fecha).substring(0, 10)
+            : "";
+
+        localStorage.setItem(
+            "dataCine",
+            JSON.stringify({
+                ...dataAnterior,
+                ...data,
+                cine: cine,
+                titulo: funcion.pelicula_titulo,
+                sala: funcion.sala,
+                horario: funcion.hora,
+                tipoCine: funcion.tipo_cine,
+                funcionId: funcion.id,
+                fechaFuncion: fechaFuncion,
+                precio: funcion.precio
+            })
+        );
+
+        localStorage.setItem(
+            "funcionId",
+            funcion.id
+        );
+
+        localStorage.setItem(
+            "horarioSeleccionado",
+            funcion.hora
+        );
+
+        localStorage.setItem(
+            "tipoCine",
+            funcion.tipo_cine
+        );
+
+        const respReserva = await fetch(
+            `${API_URL}/api/reservas/${reservaId}`,
+            {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    funcion_id: funcion.id,
+                    pelicula_codigo: codigoPelicula,
+                    pelicula_titulo: funcion.pelicula_titulo,
+                    tipo_cine: funcion.tipo_cine,
+                    sala: funcion.sala,
+                    horario: funcion.hora
+                })
+            }
+        );
+
+        if (!respReserva.ok) {
+            const errorData =
+                await respReserva.json().catch(() => ({}));
+
+            console.error("Error backend:", errorData);
+
+            throw new Error(
+                errorData.error ||
+                "No se pudo actualizar la reserva."
+            );
+        }
+
+        console.log("✅ Reserva actualizada correctamente.");
+
+        window.location.href = "asientos.html";
+
+    } catch (error) {
+
+        console.error("❌ Error actualizando reserva:", error);
+
+        alert("No se pudo actualizar la reserva.");
+    }
+}
 
     getPeliculasInfo() {
         return {

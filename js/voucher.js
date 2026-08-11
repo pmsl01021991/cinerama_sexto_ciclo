@@ -96,6 +96,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             localStorage.removeItem("dataCine");
             localStorage.removeItem("horarioSeleccionado");
             localStorage.removeItem("tipoCine");
+            localStorage.removeItem("funcionId");
             localStorage.removeItem("asientosSeleccionados");
 
             // Redirige a la interfaz inicial

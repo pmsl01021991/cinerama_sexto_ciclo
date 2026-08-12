@@ -108,7 +108,6 @@ class ComidaPage {
     document.getElementById('hora').textContent = `⏱️ ${horaSeleccionado}`;
     document.getElementById('sala').textContent = `🔴 SALA ${dataCine.sala}`;
 
-    // resumen entradas/butacas (viene de reservas, pero tú lo guardas en BD)
     // Por ahora lo tomamos de la última selección de asientos (local)
     const butacas = (localStorage.getItem("asientosSeleccionados") || "").trim();
     // si no tienes esa key, usamos lo que se guardó en reservas (igual funciona solo con total=0)
@@ -267,45 +266,16 @@ class ComidaPage {
     localStorage.setItem("totalProductos", total.toFixed(2));
   }
 
-    // --- guardar productos en BD ---
-  async guardarProductosBD() {
-    const reservaId = localStorage.getItem("reservaId");
-    if (!reservaId || this.cart.length === 0) return;
-
-    const payload = this.cart
-        .map(ci => {
-            const prod = this.productos.find(p => p.id === ci.producto_id);
-            if (!prod) return null;
-
-            return {
-            producto_id: prod.id,
-            cantidad: ci.cantidad,
-            precio_unitario: prod.precio
-            };
-        })
-        .filter(Boolean);
-
-
-    await fetch(`${API_URL}/api/reservas/${reservaId}/productos`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productos: payload })
-    });
-  }
-
-
   // --- continuar ---
-   async goPago(sinProductos) {
-    if (!sinProductos) {
-      await this.guardarProductosBD();
-    } else {
-      localStorage.removeItem("productos");
-      localStorage.removeItem("productosResumen");
-      localStorage.removeItem("totalProductos");
+   goPago(sinProductos) {
+    if (sinProductos) {
+        localStorage.removeItem("productos");
+        localStorage.removeItem("productosResumen");
+        localStorage.removeItem("totalProductos");
     }
 
     window.location.href = "pago.html";
-  }
+}
 
 }
 

@@ -110,19 +110,6 @@ class LoginForm {
 
     window.location.href = "index.html";
 
-    localStorage.setItem("adminLogeado", "true");
-
-    localStorage.setItem(
-      "usuarioSesion",
-      JSON.stringify(data.usuario)
-    );
-
-    try {
-      grecaptcha.reset();
-    } catch (_) {}
-
-    window.location.href = "index.html";
-
   } catch (err) {
     console.error("Fetch error:", err);
 

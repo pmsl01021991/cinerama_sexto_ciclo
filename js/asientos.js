@@ -133,57 +133,23 @@ class AsientosHandler {
         btn.classList.toggle('bloquear', this.seleccionado === 0);
     }
 
-    async continuarCompra() {
-        const reservaId = localStorage.getItem("reservaId");
-        const funcionId = localStorage.getItem("funcionId");
-
-        if (!reservaId) {
-            alert("No se encontró la reserva.");
+    continuarCompra() {
+        if (this.butacasSeleccionadasArray.length === 0) {
+            alert("Selecciona al menos un asiento.");
             return;
         }
 
-        if (!funcionId) {
-            alert("No se encontró la función seleccionada.");
-            return;
-        }
+        localStorage.setItem(
+            "asientosSeleccionados",
+            this.butacasSeleccionadasArray.join(", ")
+        );
 
-        try {
-            const resp = await fetch(`${API_URL}/api/reservas/${reservaId}`, {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    funcion_id: Number(funcionId),
-                    asientos: this.butacasSeleccionadasArray.join(", "),
-                    cantidad_entradas: this.seleccionado,
-                    estado: "RESERVADO"
-                })
-            });
+        localStorage.setItem(
+            "cantidadEntradas",
+            String(this.butacasSeleccionadasArray.length)
+        );
 
-            if (resp.status === 409) {
-                const data = await resp.json();
-
-                alert(
-                    `❌ El asiento ${data.ocupados.join(", ")} ya está ocupado.`
-                );
-
-                window.location.reload();
-                return;
-            }
-
-            if (!resp.ok) {
-                const data = await resp.json().catch(() => ({}));
-                console.error("Error reservando:", data);
-                throw new Error("No se pudo guardar la reserva.");
-            }
-
-            window.location.href = "comida.html";
-
-        } catch (error) {
-            console.error(error);
-            alert("No se pudo guardar la selección de asientos.");
-        }
+        window.location.href = "comida.html";
     }
 
     renderizarTextoAsientos() {

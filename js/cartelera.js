@@ -162,6 +162,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         JSON.stringify({
                             ...cinePrevio,
                             titulo: funcion.pelicula_titulo,
+                            peliculaCodigo: funcion.pelicula_codigo,
                             sala: funcion.sala,
                             horario: funcion.hora,
                             tipoCine: funcion.tipo_cine,

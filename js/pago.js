@@ -25,63 +25,184 @@ class PagoFormHandler {
     }
 
     async procesarPago(e) {
-        e.preventDefault();
+    e.preventDefault();
 
-        const metodoSeleccionado = document.querySelector('input[name="metodo"]:checked');
-        const nombre = document.getElementById("nombre").value.trim();
-        const correo = document.getElementById("correo").value.trim();
+    const metodoSeleccionado =
+        document.querySelector('input[name="metodo"]:checked');
 
-        if (!nombre || !correo || !metodoSeleccionado) {
-            alert("Por favor complete todos los campos y seleccione un método de pago.");
+    const nombre =
+        document.getElementById("nombre").value.trim();
+
+    const correo =
+        document.getElementById("correo").value.trim();
+
+    if (!nombre || !correo || !metodoSeleccionado) {
+        alert(
+            "Por favor complete todos los campos y seleccione un método de pago."
+        );
+        return;
+    }
+
+    const metodoPago = metodoSeleccionado.value;
+
+    let billeteraUsada = "";
+    let tipoDocumento = "";
+    let numeroDocumento = "";
+    let telefono = "";
+
+    if (metodoPago === "billetera") {
+        tipoDocumento =
+            document.getElementById("tipo-doc").value;
+
+        numeroDocumento =
+            document.getElementById("numero-doc").value.trim();
+
+        telefono =
+            document.getElementById("telefono").value.trim();
+
+        billeteraUsada =
+            document.getElementById("billetera-usada").value;
+
+        if (
+            !tipoDocumento ||
+            !numeroDocumento ||
+            !telefono ||
+            !billeteraUsada
+        ) {
+            alert(
+                "Por favor complete los datos de la billetera."
+            );
             return;
-        }
-
-        let metodoPago = metodoSeleccionado.value;
-        let billeteraUsada = "";
-
-        // Validación extra solo si es billetera
-        if (metodoPago === "billetera") {
-            const tipoDoc = document.getElementById("tipo-doc").value;
-            const numeroDoc = document.getElementById("numero-doc").value.trim();
-            const telefono = document.getElementById("telefono").value.trim();
-            billeteraUsada = document.getElementById("billetera-usada").value;
-
-            if (!tipoDoc || !numeroDoc || !telefono || !billeteraUsada) {
-                alert("Por favor complete los datos de la billetera.");
-                return;
-            }
-        }
-
-        const reservaId = localStorage.getItem("reservaId");
-        if (!reservaId) {
-            alert("No se encontró la reserva. Vuelve a seleccionar el cine.");
-            window.location.href = "index.html#cines";
-            return;
-        }
-
-        try {
-            const resp = await fetch(`${API_URL}/api/reservas/${reservaId}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    nombre_cliente: nombre,
-                    correo_cliente: correo,
-                    metodo_pago: metodoPago,           // 'tarjeta' o 'billetera'
-                    billetera: billeteraUsada || null, // 'Yape', 'Plin' o null
-                    estado: "PAGADO"
-                })            
-            });
-
-            if (!resp.ok) throw new Error("Error al registrar el pago");
-
-            // Mostrar mensaje bonito
-            this.mostrarMensajeExito();
-
-        } catch (err) {
-            console.error(err);
-            alert("Hubo un problema al procesar el pago.");
         }
     }
+
+    const funcionId =
+        localStorage.getItem("funcionId");
+
+    if (!funcionId) {
+        alert(
+            "No se encontró la función seleccionada."
+        );
+        window.location.href = "index.html#cines";
+        return;
+    }
+
+    const asientosTexto =
+        localStorage.getItem("asientosSeleccionados") || "";
+
+    const asientos = asientosTexto
+        .split(",")
+        .map(a => a.trim())
+        .filter(Boolean);
+
+    if (asientos.length === 0) {
+        alert(
+            "No se encontraron asientos seleccionados."
+        );
+        window.location.href = "asientos.html";
+        return;
+    }
+
+    let productos = [];
+
+    try {
+        productos = JSON.parse(
+            localStorage.getItem("productos") || "[]"
+        );
+    } catch {
+        productos = [];
+    }
+
+    const cantidadEntradas = asientos.length;
+
+    try {
+        this.btnPagar.disabled = true;
+        this.btnPagar.textContent = "Procesando...";
+
+        const resp = await fetch(
+            `${API_URL}/api/reservas/confirmar-pago`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    funcion_id: Number(funcionId),
+                    asientos,
+                    cantidad_entradas: cantidadEntradas,
+                    nombre_cliente: nombre,
+                    correo_cliente: correo,
+                    metodo_pago: metodoPago,
+                    billetera:
+                        metodoPago === "billetera"
+                            ? billeteraUsada
+                            : null,
+                    tipo_documento:
+                        metodoPago === "billetera"
+                            ? tipoDocumento
+                            : null,
+                    numero_documento:
+                        metodoPago === "billetera"
+                            ? numeroDocumento
+                            : null,
+                    telefono:
+                        metodoPago === "billetera"
+                            ? telefono
+                            : null,
+                    productos
+                })
+            }
+        );
+
+        const data = await resp.json();
+
+        if (resp.status === 409) {
+            alert(
+                `❌ ${data.error || "El asiento ya fue ocupado."}` +
+                (
+                    data.ocupados?.length
+                        ? `\nAsientos: ${data.ocupados.join(", ")}`
+                        : ""
+                )
+            );
+
+            return;
+        }
+
+        if (!resp.ok) {
+            throw new Error(
+                data.error ||
+                "No se pudo procesar el pago."
+            );
+        }
+
+        localStorage.setItem(
+            "reservaId",
+            String(data.reservaId)
+        );
+
+        localStorage.removeItem("productos");
+        localStorage.removeItem("productosResumen");
+        localStorage.removeItem("totalProductos");
+
+        this.mostrarMensajeExito();
+
+    } catch (err) {
+        console.error(
+            "Error procesando pago:",
+            err
+        );
+
+        alert(
+            err.message ||
+            "Hubo un problema al procesar el pago."
+        );
+
+    } finally {
+        this.btnPagar.disabled = false;
+        this.btnPagar.textContent = "Pagar";
+    }
+}
 
     mostrarMensajeExito() {
 

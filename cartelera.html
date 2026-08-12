@@ -199,14 +199,16 @@
         </div>
     
     <script>
-    document.addEventListener("DOMContentLoaded", () => {
-    const reservaId = localStorage.getItem("reservaId");
-    const dataCine = JSON.parse(localStorage.getItem("dataCine") || "{}");
+        document.addEventListener("DOMContentLoaded", () => {
+        const dataCine =
+            JSON.parse(
+                localStorage.getItem("dataCine") || "{}"
+            );
 
-    if (!reservaId || !dataCine.cine) {
-        alert("Primero debes elegir un cine.");
-        window.location.href = "index.html#cines";
-    }
+        if (!dataCine.cine) {
+            alert("Primero debes elegir un cine.");
+            window.location.href = "index.html#cines";
+        }
     });
     </script>
 

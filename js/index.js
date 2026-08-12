@@ -7,53 +7,30 @@ class CineReserva {
     init() {
         this.botones.forEach(boton => {
             boton.addEventListener("click", (e) => {
-                this.crearReserva(e, boton);
+                this.seleccionarCine(e, boton);
             });
         });
     }
 
-    async crearReserva(e, boton) {
-        e.preventDefault();
+    seleccionarCine(e, boton) {
+    e.preventDefault();
 
-        const cineSeleccionado = boton.getAttribute("data-cine");
+    const cineSeleccionado = boton.getAttribute("data-cine");
 
-        if (!cineSeleccionado) return;
+    if (!cineSeleccionado) return;
 
-        try {
-            const resp = await fetch(`${API_URL}/api/reservas`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    cine: cineSeleccionado
-                })
-            });
+    localStorage.setItem(
+        "dataCine",
+        JSON.stringify({
+            cine: cineSeleccionado
+        })
+    );
 
-            if (!resp.ok) {
-                throw new Error("Error al crear reserva");
-            }
+    // No debe existir una reserva anterior
+    localStorage.removeItem("reservaId");
 
-            const data = await resp.json();
-
-            localStorage.setItem("reservaId", data.id);
-
-            localStorage.setItem(
-                "dataCine",
-                JSON.stringify({
-                    cine: cineSeleccionado
-                })
-            );
-
-            console.log("Reserva creada con ID:", data.id);
-
-            window.location.href = "cartelera.html";
-
-        } catch (err) {
-            console.error(err);
-            alert("No se pudo crear la reserva. Intenta de nuevo.");
-        }
-    }
+    window.location.href = "cartelera.html";
+}
 }
 
 class RestrictedToast {

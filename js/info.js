@@ -131,14 +131,6 @@ class BtnHoraHandler {
         return;
     }
 
-    const reservaId = localStorage.getItem("reservaId");
-
-    if (!reservaId) {
-        alert("Selecciona primero un cine.");
-        window.location.href = "index.html#cines";
-        return;
-    }
-
     const dataAnterior =
         JSON.parse(localStorage.getItem("dataCine")) || {};
 
@@ -246,38 +238,6 @@ class BtnHoraHandler {
             "tipoCine",
             funcion.tipo_cine
         );
-
-        const respReserva = await fetch(
-            `${API_URL}/api/reservas/${reservaId}`,
-            {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    funcion_id: funcion.id,
-                    pelicula_codigo: codigoPelicula,
-                    pelicula_titulo: funcion.pelicula_titulo,
-                    tipo_cine: funcion.tipo_cine,
-                    sala: funcion.sala,
-                    horario: funcion.hora
-                })
-            }
-        );
-
-        if (!respReserva.ok) {
-            const errorData =
-                await respReserva.json().catch(() => ({}));
-
-            console.error("Error backend:", errorData);
-
-            throw new Error(
-                errorData.error ||
-                "No se pudo actualizar la reserva."
-            );
-        }
-
-        console.log("✅ Reserva actualizada correctamente.");
 
         window.location.href = "asientos.html";
 

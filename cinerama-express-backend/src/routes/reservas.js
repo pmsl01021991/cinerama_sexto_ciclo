@@ -68,29 +68,7 @@ router.get("/funciones", async (req, res) => {
     }
 });
 
-/**
- * POST /api/reservas
- * Crea la reserva cuando el usuario elige el CINE
- */
-router.post("/", async (req, res) => {
-  const { cine } = req.body;
 
-  if (!cine) {
-    return res.status(400).json({ error: "El campo 'cine' es obligatorio" });
-  }
-
-  try {
-    const [result] = await pool.execute(
-      "INSERT INTO reservas (cine, estado) VALUES (?, 'RESERVADO')",
-      [cine]
-    );
-
-    res.json({ id: result.insertId });
-  } catch (err) {
-    console.error("Error al crear reserva:", err);
-    res.status(500).json({ error: "Error al crear la reserva" });
-  }
-});
 
 /**
  * GET /api/reservas/:id
@@ -115,238 +93,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-/**
- * PUT /api/reservas/:id
- * Actualiza datos de la reserva
- */
-router.put("/:id", async (req, res) => {
-  const { id } = req.params;
 
-  const {
-    funcion_id,
-    pelicula_codigo,
-    pelicula_titulo,
-    tipo_cine,
-    sala,
-    horario,
-    asientos,
-    cantidad_entradas,
-    nombre_cliente,
-    correo_cliente,
-    metodo_pago,
-    billetera,
-    estado,
-  } = req.body;
-
-  /* ======================================================
-     🔒 BLOQUEO REAL DE ASIENTOS (BACKEND)
-     ====================================================== */
-    if (asientos !== undefined) {
-      if (!funcion_id) {
-          return res.status(400).json({
-              error: "La función seleccionada es obligatoria."
-          });
-      }
-
-      const [[actual]] = await pool.execute(
-          `SELECT id
-          FROM reservas
-          WHERE id = ?`,
-          [id]
-      );
-
-      if (!actual) {
-          return res.status(404).json({
-              error: "Reserva no encontrada"
-          });
-      }
-
-      const [[funcion]] = await pool.execute(
-          `SELECT id
-          FROM funciones
-          WHERE id = ?`,
-          [funcion_id]
-      );
-
-      if (!funcion) {
-          return res.status(400).json({
-              error: "La función seleccionada no existe."
-          });
-      }
-
-      const solicitados = String(asientos)
-          .split(",")
-          .map(a => a.trim())
-          .filter(Boolean);
-
-      if (solicitados.length > 0) {
-          const [rows] = await pool.execute(
-              `SELECT asientos
-              FROM reservas
-              WHERE funcion_id = ?
-                AND estado IN ('RESERVADO', 'PAGADO')
-                AND id <> ?`,
-              [funcion_id, id]
-          );
-
-          const ocupados = rows
-              .map(r => r.asientos)
-              .filter(Boolean)
-              .flatMap(a => a.split(",").map(x => x.trim()));
-
-          const conflicto = solicitados.filter(a => ocupados.includes(a));
-
-          if (conflicto.length > 0) {
-              return res.status(409).json({
-                  error: "Asientos ya ocupados",
-                  ocupados: conflicto
-              });
-          }
-      }
-  }
-
-  /* ======================================================
-   PRECIO REAL DE LA FUNCIÓN DESDE MYSQL
-   ====================================================== */
-
-let montoEntradasReal = null;
-
-if (asientos !== undefined || cantidad_entradas !== undefined) {
-    const [[reservaActual]] = await pool.execute(
-        `SELECT
-            r.cine,
-            r.pelicula_titulo,
-            r.sala,
-            r.horario,
-            r.funcion_id
-         FROM reservas r
-         WHERE r.id = ?`,
-        [id]
-    );
-
-    if (!reservaActual) {
-        return res.status(404).json({
-            error: "Reserva no encontrada"
-        });
-    }
-
-    const cineReserva = reservaActual.cine;
-    const peliculaReserva = pelicula_titulo ?? reservaActual.pelicula_titulo;
-    const salaReserva = sala ?? reservaActual.sala;
-    const horarioReserva = horario ?? reservaActual.horario;
-
-    let funcion;
-
-    if (funcion_id) {
-        const [[funcionBD]] = await pool.execute(
-            `SELECT precio, tipo_cine, sala
-             FROM funciones
-             WHERE id = ?`,
-            [funcion_id]
-        );
-
-        funcion = funcionBD;
-    } else {
-      const [[funcionBD]] = await pool.execute(
-          `SELECT 
-              f.id,
-              f.precio,
-              f.tipo_cine,
-              f.sala,
-              f.fecha,
-              f.hora
-          FROM funciones f
-          INNER JOIN cines c ON c.id = f.cine_id
-          INNER JOIN peliculas p ON p.id = f.pelicula_id
-          WHERE UPPER(c.nombre) = UPPER(?)
-            AND UPPER(p.titulo) = UPPER(?)
-            AND f.sala = ?
-            AND UPPER(f.tipo_cine) = UPPER(?)
-            AND TIME_FORMAT(f.hora, '%h:%i %p') = ?
-            AND f.fecha >= CURDATE()
-          ORDER BY f.fecha ASC
-          LIMIT 1`,
-          [
-              cineReserva,
-              peliculaReserva,
-              salaReserva,
-              tipo_cine ?? reservaActual.tipo_cine,
-              horarioReserva
-          ]
-      );
-
-      funcion = funcionBD;
-  }
-
-    if (!funcion) {
-        return res.status(400).json({
-            error: "No se encontró la función seleccionada en MySQL"
-        });
-    }
-
-    const cantidadReal = Number(
-        cantidad_entradas ??
-        String(asientos)
-            .split(",")
-            .map(a => a.trim())
-            .filter(Boolean).length
-    );
-
-    if (!Number.isInteger(cantidadReal) || cantidadReal <= 0) {
-        return res.status(400).json({
-            error: "Cantidad de entradas inválida"
-        });
-    }
-
-    montoEntradasReal =
-        Number(funcion.precio) * cantidadReal;
-}
-
-  /* ======================================================
-     UPDATE DINÁMICO
-     ====================================================== */
-  const campos = [];
-  const valores = [];
-
-  if (funcion_id !== undefined) { campos.push("funcion_id = ?"); valores.push(funcion_id); }
-  if (pelicula_codigo !== undefined) { campos.push("pelicula_codigo = ?"); valores.push(pelicula_codigo); }
-  if (pelicula_titulo !== undefined) { campos.push("pelicula_titulo = ?"); valores.push(pelicula_titulo); }
-  if (tipo_cine !== undefined) { campos.push("tipo_cine = ?"); valores.push(tipo_cine); }
-  if (sala !== undefined) { campos.push("sala = ?"); valores.push(sala); }
-  if (horario !== undefined) { campos.push("horario = ?"); valores.push(horario); }
-  if (asientos !== undefined) { campos.push("asientos = ?"); valores.push(asientos); }
-  if (cantidad_entradas !== undefined) {
-    campos.push("cantidad_entradas = ?");
-    valores.push(cantidad_entradas);
-}
-
-if (montoEntradasReal !== null) {
-    campos.push("monto_entradas = ?");
-    valores.push(montoEntradasReal);
-}
-  if (nombre_cliente !== undefined) { campos.push("nombre_cliente = ?"); valores.push(nombre_cliente); }
-  if (correo_cliente !== undefined) { campos.push("correo_cliente = ?"); valores.push(correo_cliente); }
-  if (metodo_pago !== undefined) { campos.push("metodo_pago = ?"); valores.push(metodo_pago); }
-  if (billetera !== undefined) { campos.push("billetera = ?"); valores.push(billetera); }
-  if (estado !== undefined) { campos.push("estado = ?"); valores.push(estado); }
-
-  if (campos.length === 0) {
-    return res.status(400).json({ error: "No hay campos para actualizar" });
-  }
-
-  valores.push(id);
-
-  try {
-    await pool.execute(
-      `UPDATE reservas SET ${campos.join(", ")} WHERE id = ?`,
-      valores
-    );
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("Error al actualizar reserva:", err);
-    res.status(500).json({ error: "Error al actualizar la reserva" });
-  }
-});
 
 /* ======================================================
    💳 PROCESAR PAGO DESDE LA APP
@@ -1260,6 +1007,428 @@ router.get("/funciones/:cineId/:peliculaId", async (req, res) => {
       error: "Error obteniendo funciones",
     });
   }
+});
+
+router.post("/confirmar-pago", async (req, res) => {
+    const {
+        funcion_id,
+        asientos,
+        cantidad_entradas,
+        nombre_cliente,
+        correo_cliente,
+        metodo_pago,
+        billetera,
+        tipo_documento,
+        numero_documento,
+        telefono,
+        productos
+    } = req.body;
+
+    if (!funcion_id) {
+        return res.status(400).json({
+            error: "La función seleccionada es obligatoria."
+        });
+    }
+
+    if (!Array.isArray(asientos) || asientos.length === 0) {
+        return res.status(400).json({
+            error: "Debe seleccionar al menos un asiento."
+        });
+    }
+
+    if (!nombre_cliente || !correo_cliente) {
+        return res.status(400).json({
+            error: "Nombre y correo son obligatorios."
+        });
+    }
+
+    if (!["tarjeta", "billetera"].includes(metodo_pago)) {
+        return res.status(400).json({
+            error: "Método de pago inválido."
+        });
+    }
+
+    if (
+        metodo_pago === "billetera" &&
+        !["Yape", "Plin"].includes(billetera)
+    ) {
+        return res.status(400).json({
+            error: "Debe seleccionar Yape o Plin."
+        });
+    }
+
+    const cantidadReal = asientos.length;
+
+    if (
+        cantidad_entradas !== undefined &&
+        Number(cantidad_entradas) !== cantidadReal
+    ) {
+        return res.status(400).json({
+            error: "La cantidad de entradas no coincide con los asientos."
+        });
+    }
+
+    let conn;
+
+    try {
+        conn = await pool.getConnection();
+
+        await conn.beginTransaction();
+
+        // =====================================================
+        // 1. OBTENER LA FUNCIÓN REAL
+        // =====================================================
+
+        const [[funcion]] = await conn.execute(
+            `SELECT
+                f.id,
+                f.cine_id,
+                f.pelicula_id,
+                f.tipo_cine,
+                f.sala,
+                f.fecha,
+                f.hora,
+                f.precio,
+                c.nombre AS cine,
+                p.codigo AS pelicula_codigo,
+                p.titulo AS pelicula_titulo
+             FROM funciones f
+             INNER JOIN cines c
+                ON c.id = f.cine_id
+             INNER JOIN peliculas p
+                ON p.id = f.pelicula_id
+             WHERE f.id = ?
+             LIMIT 1`,
+            [funcion_id]
+        );
+
+        if (!funcion) {
+            await conn.rollback();
+
+            return res.status(404).json({
+                error: "La función seleccionada no existe."
+            });
+        }
+
+        // =====================================================
+        // 2. COMPROBAR ASIENTOS OCUPADOS
+        // =====================================================
+
+        const [reservasExistentes] = await conn.execute(
+            `SELECT asientos
+             FROM reservas
+             WHERE funcion_id = ?
+               AND estado = 'PAGADO'
+               AND asientos IS NOT NULL
+               AND asientos <> ''`,
+            [funcion_id]
+        );
+
+        const ocupados = reservasExistentes
+            .flatMap(r =>
+                String(r.asientos)
+                    .split(",")
+                    .map(a => a.trim())
+                    .filter(Boolean)
+            );
+
+        const solicitados = asientos
+            .map(a => String(a).trim())
+            .filter(Boolean);
+
+        const conflicto = solicitados.filter(
+            asiento => ocupados.includes(asiento)
+        );
+
+        if (conflicto.length > 0) {
+            await conn.rollback();
+
+            return res.status(409).json({
+                error: "Uno o más asientos ya fueron ocupados.",
+                ocupados: conflicto
+            });
+        }
+
+        // =====================================================
+        // 3. CALCULAR TOTAL DE ENTRADAS
+        // =====================================================
+
+        const montoEntradas =
+            Number(funcion.precio) * cantidadReal;
+
+        // =====================================================
+        // 4. CREAR LA RESERVA YA PAGADA
+        // =====================================================
+
+        const [resultadoReserva] = await conn.execute(
+            `INSERT INTO reservas
+            (
+                cine,
+                funcion_id,
+                pelicula_codigo,
+                pelicula_titulo,
+                tipo_cine,
+                sala,
+                horario,
+                asientos,
+                cantidad_entradas,
+                monto_entradas,
+                nombre_cliente,
+                correo_cliente,
+                metodo_pago,
+                billetera,
+                estado
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PAGADO')`,
+            [
+                funcion.cine,
+                funcion.id,
+                funcion.pelicula_codigo,
+                funcion.pelicula_titulo,
+                funcion.tipo_cine,
+                funcion.sala,
+                funcion.hora,
+                solicitados.join(", "),
+                cantidadReal,
+                montoEntradas,
+                nombre_cliente.trim(),
+                correo_cliente.trim(),
+                metodo_pago,
+                metodo_pago === "billetera"
+                    ? billetera
+                    : null
+            ]
+        );
+
+        const reservaId = resultadoReserva.insertId;
+
+        // =====================================================
+        // 5. GUARDAR PRODUCTOS
+        // =====================================================
+
+        if (Array.isArray(productos) && productos.length > 0) {
+            for (const producto of productos) {
+                const productoId = Number(producto.producto_id);
+                const cantidad = Number(producto.cantidad);
+
+                if (
+                    !Number.isInteger(productoId) ||
+                    productoId <= 0 ||
+                    !Number.isInteger(cantidad) ||
+                    cantidad <= 0
+                ) {
+                    throw new Error("Producto o cantidad inválida.");
+                }
+
+                const [[productoBD]] = await conn.execute(
+                    `SELECT id, precio
+                     FROM productos
+                     WHERE id = ?
+                       AND activo = 1
+                     LIMIT 1`,
+                    [productoId]
+                );
+
+                if (!productoBD) {
+                    throw new Error(
+                        `Producto ${productoId} no encontrado.`
+                    );
+                }
+
+                const subtotal =
+                    Number(productoBD.precio) * cantidad;
+
+                await conn.execute(
+                    `INSERT INTO productos_reserva
+                    (
+                        reserva_id,
+                        producto_id,
+                        cantidad,
+                        subtotal
+                    )
+                    VALUES (?, ?, ?, ?)`,
+                    [
+                        reservaId,
+                        productoId,
+                        cantidad,
+                        subtotal
+                    ]
+                );
+            }
+        }
+
+        // =====================================================
+        // 6. BUSCAR / CREAR CLIENTE
+        // =====================================================
+
+        let clienteId = null;
+
+        const [[clienteExistente]] = await conn.execute(
+            `SELECT id
+             FROM clientes
+             WHERE correo = ?
+             LIMIT 1`,
+            [correo_cliente.trim()]
+        );
+
+        if (clienteExistente) {
+            clienteId = clienteExistente.id;
+
+            await conn.execute(
+                `UPDATE clientes
+                 SET nombre = ?,
+                     tipo_documento = ?,
+                     numero_documento = ?,
+                     telefono = ?
+                 WHERE id = ?`,
+                [
+                    nombre_cliente.trim(),
+                    tipo_documento || null,
+                    numero_documento || null,
+                    telefono || null,
+                    clienteId
+                ]
+            );
+        } else {
+            const [resultadoCliente] = await conn.execute(
+                `INSERT INTO clientes
+                (
+                    nombre,
+                    correo,
+                    tipo_documento,
+                    numero_documento,
+                    telefono
+                )
+                VALUES (?, ?, ?, ?, ?)`,
+                [
+                    nombre_cliente.trim(),
+                    correo_cliente.trim(),
+                    tipo_documento || null,
+                    numero_documento || null,
+                    telefono || null
+                ]
+            );
+
+            clienteId = resultadoCliente.insertId;
+        }
+
+        // =====================================================
+        // 7. OBTENER MÉTODO DE PAGO
+        // =====================================================
+
+        const [[metodoBD]] = await conn.execute(
+            `SELECT id
+             FROM metodos_pago
+             WHERE nombre = ?
+             LIMIT 1`,
+            [metodo_pago]
+        );
+
+        if (!metodoBD) {
+            throw new Error(
+                "Método de pago no encontrado en MySQL."
+            );
+        }
+
+        // =====================================================
+        // 8. OBTENER BILLETERA
+        // =====================================================
+
+        let billeteraId = null;
+
+        if (metodo_pago === "billetera") {
+            const [[billeteraBD]] = await conn.execute(
+                `SELECT id
+                 FROM billeteras
+                 WHERE nombre = ?
+                 LIMIT 1`,
+                [billetera]
+            );
+
+            if (!billeteraBD) {
+                throw new Error(
+                    "Billetera no encontrada en MySQL."
+                );
+            }
+
+            billeteraId = billeteraBD.id;
+        }
+
+        // =====================================================
+        // 9. CALCULAR TOTAL REAL
+        // =====================================================
+
+        const [[totalProductosBD]] = await conn.execute(
+            `SELECT
+                COALESCE(SUM(subtotal), 0) AS total_productos
+             FROM productos_reserva
+             WHERE reserva_id = ?`,
+            [reservaId]
+        );
+
+        const totalReal =
+            montoEntradas +
+            Number(totalProductosBD.total_productos || 0);
+
+        // =====================================================
+        // 10. REGISTRAR PAGO
+        // =====================================================
+
+        await conn.execute(
+            `INSERT INTO pagos
+            (
+                reserva_id,
+                cliente_id,
+                metodo_pago_id,
+                billetera_id,
+                monto,
+                estado
+            )
+            VALUES (?, ?, ?, ?, ?, 'PAGADO')`,
+            [
+                reservaId,
+                clienteId,
+                metodoBD.id,
+                billeteraId,
+                totalReal
+            ]
+        );
+
+        // =====================================================
+        // 11. CONFIRMAR TODO
+        // =====================================================
+
+        await conn.commit();
+
+        return res.json({
+            ok: true,
+            reservaId: Number(reservaId),
+            estado: "PAGADO",
+            monto: totalReal
+        });
+
+    } catch (err) {
+        if (conn) {
+            try {
+                await conn.rollback();
+            } catch {}
+        }
+
+        console.error(
+            "❌ Error confirmando pago:",
+            err
+        );
+
+        return res.status(500).json({
+            error: "No se pudo completar la compra.",
+            detalle: err.message
+        });
+
+    } finally {
+        if (conn) {
+            conn.release();
+        }
+    }
 });
 
 export default router;

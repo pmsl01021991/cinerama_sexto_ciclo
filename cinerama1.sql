@@ -1,6 +1,5 @@
 use cinerama
 
-select * from peliculas;
 CREATE TABLE cines (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(120) NOT NULL,

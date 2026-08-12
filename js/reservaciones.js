@@ -62,6 +62,30 @@ class AdminPanel {
     this.contenedor.appendChild(this.adminData);
   }
 
+  formatearFecha(fecha) {
+      if (!fecha) return "-";
+
+      const date = new Date(fecha);
+
+      if (isNaN(date.getTime())) {
+          return fecha;
+      }
+
+      const fechaFormateada = date.toLocaleDateString("es-PE", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric"
+      });
+
+      const horaFormateada = date.toLocaleTimeString("es-PE", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+      });
+
+      return `${fechaFormateada} ${horaFormateada}`;
+  }
+
   async obtenerDatos(tipo) {
     try {
       if (tipo === "reservaciones") {
@@ -140,8 +164,8 @@ class AdminPanel {
       <td>${item.nombre_cliente ?? "-"}</td>
       <td>${item.pelicula_titulo ?? "-"}</td>
       <td>${item.cine ?? "-"}</td>
-      <td>${item.fecha_creacion ?? "-"}</td>
-    `;
+      <td>${this.formatearFecha(item.fecha_creacion)}</td>
+  `;
   }
 
  else {

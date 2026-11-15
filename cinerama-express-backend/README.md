@@ -38,7 +38,7 @@ Actualmente el sistema cuenta con:
 Desde una terminal de VS Code ingresar a:
 
 ```bash
-cd "C:\SEXTO CICLO\PROYECTO DE APLICACION EMPRESARIAL\CINERAMA\cinerama-frontend-main\cinerama-frontend-main\cinerama-express-backend"
+cd "C:\SEPTIMO CICLO\GESTIÓN DE PROYECTOS ÁGILES\cinerama_sexto_ciclo\cinerama-express-backend"
 
 Luego ejecutar:
 

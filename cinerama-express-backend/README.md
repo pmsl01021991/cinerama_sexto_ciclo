@@ -509,7 +509,6 @@ Frontend local
      ↓
 http://localhost:3001
 
-
 PRODUCCIÓN
 Frontend Render
      ↓
